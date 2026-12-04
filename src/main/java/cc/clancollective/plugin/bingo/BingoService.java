@@ -63,11 +63,11 @@ public class BingoService
 
 	public void refresh(final String clan, final String rsn, final long accountHash)
 	{
-		if (clan == null || clan.isEmpty() || rsn == null || rsn.isEmpty())
+		if (rsn == null || rsn.isEmpty())
 		{
 			return;
 		}
-		final String lookup = (clan + "|" + rsn).toLowerCase(Locale.ROOT);
+		final String lookup = ((clan == null ? "" : clan) + "|" + rsn).toLowerCase(Locale.ROOT);
 		synchronized (lock)
 		{
 			if (!lookup.equals(key))
@@ -83,8 +83,12 @@ public class BingoService
 			}
 			inFlight = true;
 		}
-		final Request.Builder request = CollectiveApi.request(CollectiveApi.url("api/bingo/watch")
-			.addQueryParameter("cc", clan).addQueryParameter("rsn", rsn).build()).get();
+		final HttpUrl.Builder url = CollectiveApi.url("api/bingo/watch").addQueryParameter("rsn", rsn);
+		if (clan != null && !clan.isEmpty())
+		{
+			url.addQueryParameter("cc", clan);
+		}
+		final Request.Builder request = CollectiveApi.request(url.build()).get();
 		if (accountHash != -1)
 		{
 			request.header("X-Collective-Account", scramble(accountHash));
@@ -180,13 +184,21 @@ public class BingoService
 	public void submit(final String clan, final String rsn, final long accountHash, final String kind,
 		final Map<String, Integer> matched, final byte[] screenshot, final Consumer<String> onClaim)
 	{
-		if (clan == null || rsn == null || accountHash == -1 || matched.isEmpty())
+		if (rsn == null || accountHash == -1 || matched.isEmpty())
 		{
 			return;
 		}
-		final String json = gson.toJson(ImmutableMap.of("cc", clan, "rsn", rsn, "accountHash", scramble(accountHash),
-			"kind", kind, "items", matched.entrySet().stream().filter(e -> !e.getKey().isEmpty())
-				.map(e -> ImmutableMap.of("name", e.getKey(), "qty", e.getValue())).collect(Collectors.toList())));
+		final Map<String, Object> payload = new LinkedHashMap<>();
+		if (clan != null)
+		{
+			payload.put("cc", clan);
+		}
+		payload.put("rsn", rsn);
+		payload.put("accountHash", scramble(accountHash));
+		payload.put("kind", kind);
+		payload.put("items", matched.entrySet().stream().filter(e -> !e.getKey().isEmpty())
+			.map(e -> ImmutableMap.of("name", e.getKey(), "qty", e.getValue())).collect(Collectors.toList()));
+		final String json = gson.toJson(payload);
 		final RequestBody body = screenshot == null ? RequestBody.create(MediaType.parse("application/json"), json)
 			: new MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("payload_json", json)
 				.addFormDataPart("file", "bingo.jpg", RequestBody.create(MediaType.parse("image/jpeg"), screenshot)).build();
@@ -208,7 +220,7 @@ public class BingoService
 			}
 			if (tellHeld)
 			{
-				onClaim.accept("Pair this account to count finds: press Pair plugin on your clan's bingo page and enter the code "
+				onClaim.accept("Pair this account to count finds: press Pair plugin on the bingo page and enter the code "
 					+ "in the Collective panel. Your finds are kept until then.");
 			}
 			if (!tiles.isEmpty())
@@ -246,14 +258,14 @@ public class BingoService
 		}
 	}
 
-	public void pair(final String clan, final String rsn, final long accountHash, final String code, final Consumer<String> done)
+	public void pair(final String rsn, final long accountHash, final String code, final Consumer<String> done)
 	{
-		if (clan == null || rsn == null || accountHash == -1)
+		if (rsn == null || accountHash == -1)
 		{
-			done.accept("Log in and join your clan chat first.");
+			done.accept("Log in to the game first.");
 			return;
 		}
-		final String json = gson.toJson(ImmutableMap.of("cc", clan, "rsn", rsn, "accountHash", scramble(accountHash), "code", code));
+		final String json = gson.toJson(ImmutableMap.of("rsn", rsn, "accountHash", scramble(accountHash), "code", code));
 		CollectiveApi.send(httpClient, gson, CollectiveApi.request(CollectiveApi.url("api/bingo/pair").build())
 			.post(RequestBody.create(MediaType.parse("application/json"), json)).build(), Paired.class, true, result ->
 		{

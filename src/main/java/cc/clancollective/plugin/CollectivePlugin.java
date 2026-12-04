@@ -190,6 +190,10 @@ public class CollectivePlugin extends Plugin
 			levels.clear();
 			showClan();
 		}
+		else if (event.getGameState() == GameState.LOGGED_IN)
+		{
+			showClan();
+		}
 	}
 
 	@Subscribe
@@ -278,7 +282,7 @@ public class CollectivePlugin extends Plugin
 		final String clan = clanName();
 		final String rsn = localRsn();
 		final long hash = client.getAccountHash();
-		if (matched.isEmpty() || clan == null || rsn == null)
+		if (matched.isEmpty() || rsn == null)
 		{
 			return;
 		}
@@ -292,7 +296,7 @@ public class CollectivePlugin extends Plugin
 
 	private void flushXp(final boolean force)
 	{
-		if (lastClan != null && lastRsn != null && lastHash != -1)
+		if (lastRsn != null && lastHash != -1)
 		{
 			bingoService.submit(lastClan, lastRsn, lastHash, BingoService.XP, bingoService.takeXp(force), null, this::announce);
 		}
@@ -309,7 +313,7 @@ public class CollectivePlugin extends Plugin
 
 	private void pair(final String code)
 	{
-		bingoService.pair(lastClan, lastRsn, lastHash, code, message ->
+		bingoService.pair(lastRsn, lastHash, code, message ->
 		{
 			announce(message);
 			final BingoPanel p = panel;
@@ -325,13 +329,18 @@ public class CollectivePlugin extends Plugin
 		final BingoPanel p = panel;
 		if (p != null)
 		{
-			p.clan(loggedInClan(), config.clans());
+			p.clan(loggedInClan(), loggedIn(), config.clans());
 		}
+	}
+
+	private boolean loggedIn()
+	{
+		return client.getGameState().getState() >= GameState.LOADING.getState();
 	}
 
 	private String loggedInClan()
 	{
-		return client.getGameState().getState() >= GameState.LOADING.getState() ? clanName() : null;
+		return loggedIn() ? clanName() : null;
 	}
 
 	private void announce(final String message)

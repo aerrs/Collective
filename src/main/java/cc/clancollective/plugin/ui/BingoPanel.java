@@ -172,7 +172,7 @@ public class BingoPanel extends PluginPanel
 		row.add(code, BorderLayout.CENTER);
 		row.add(pairButton, BorderLayout.EAST);
 		for (final JComponent part : new JComponent[]{title, Ui.label(intro, Ui.TEXT_DIM),
-			Ui.label("Press Pair plugin on your clan's", Ui.TEXT_DIM), Ui.label("bingo page and enter the code.", Ui.TEXT_DIM),
+			Ui.label("Press Pair plugin on the bingo", Ui.TEXT_DIM), Ui.label("page and enter the code.", Ui.TEXT_DIM),
 			row, pairNote})
 		{
 			part.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -182,11 +182,11 @@ public class BingoPanel extends PluginPanel
 		return box;
 	}
 
-	public void clan(final String clan, final boolean listings)
+	public void clan(final String clan, final boolean loggedIn, final boolean listings)
 	{
 		SwingUtilities.invokeLater(() ->
 		{
-			body.setVisible(clan != null);
+			body.setVisible(loggedIn);
 			clans.show(clan, listings);
 		});
 	}
