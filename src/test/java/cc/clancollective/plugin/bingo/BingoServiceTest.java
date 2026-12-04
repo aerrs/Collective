@@ -29,6 +29,26 @@ public class BingoServiceTest
 	}
 
 	@Test
+	public void upcomingBingoComesThroughButWatchesNothing()
+	{
+		final BingoService.Watch w = watch("{\"active\":false,\"soon\":{\"event\":\"Winter Bingo\",\"paired\":true}}");
+		assertEquals("Winter Bingo", w.soon.event);
+		assertTrue(w.soon.paired);
+		assertFalse(w.wants(BingoService.PET, ""));
+		assertFalse(w.completes(BingoService.DROP, Collections.singletonMap("Raw beef", 1), true));
+	}
+
+	@Test
+	public void pairingMessages()
+	{
+		assertEquals("Couldn't reach Clan Collective. Try again soon.", BingoService.Paired.message(null));
+		assertEquals("Paired. Your finds count now.", BingoService.Paired.message(gson.fromJson("{\"ok\":true}", BingoService.Paired.class)));
+		assertEquals("That code is for a different clan.", BingoService.Paired.message(
+			gson.fromJson("{\"ok\":false,\"error\":\"That code is for a different clan.\"}", BingoService.Paired.class)));
+		assertEquals("That code didn't work.", BingoService.Paired.message(gson.fromJson("{\"ok\":false}", BingoService.Paired.class)));
+	}
+
+	@Test
 	public void inactiveWatchWantsNothing()
 	{
 		assertFalse(watch("{\"active\":false}").wants(BingoService.PET, ""));
@@ -123,7 +143,7 @@ public class BingoServiceTest
 	@Test
 	public void killScreenshotOnlyOnCompletingKill()
 	{
-		final BingoService.Watch w = watch("{\"active\":true,\"kc\":[\"vorkath\"],\"board\":{\"size\":3,\"tiles\":["
+		final BingoService.Watch w = watch("{\"active\":true,\"paired\":true,\"kc\":[\"vorkath\"],\"board\":{\"size\":3,\"tiles\":["
 			+ "{\"pos\":0,\"name\":\"3 Vorkath kills\",\"kind\":\"kc\",\"items\":[\"Vorkath\"],\"target\":3,\"progress\":1,\"status\":\"open\"}]}}");
 		final Map<String, Integer> kill = Collections.singletonMap("Vorkath", 1);
 		assertFalse(w.completes(BingoService.KC, kill, true));
@@ -140,10 +160,20 @@ public class BingoServiceTest
 	@Test
 	public void xpFinishesTileOnlyWhenTargetReached()
 	{
-		final BingoService.Watch w = watch("{\"active\":true,\"xp\":[\"attack\"],\"board\":{\"size\":3,\"tiles\":["
+		final BingoService.Watch w = watch("{\"active\":true,\"paired\":true,\"xp\":[\"attack\"],\"board\":{\"size\":3,\"tiles\":["
 			+ "{\"pos\":0,\"name\":\"100 Attack XP\",\"kind\":\"xp\",\"items\":[\"Attack\"],\"target\":100,\"progress\":40,\"status\":\"open\"}]}}");
 		assertFalse(w.completes(BingoService.XP, Collections.singletonMap("Attack", 59), false));
 		assertTrue(w.completes(BingoService.XP, Collections.singletonMap("Attack", 60), false));
 		assertFalse(w.completes(BingoService.XP, Collections.singletonMap("Mining", 500), false));
+	}
+
+	@Test
+	public void heldAccountNeverForcesAScreenshot()
+	{
+		final BingoService.Watch w = watch("{\"active\":true,\"paired\":false,\"xp\":[\"attack\"],\"board\":{\"size\":3,\"tiles\":["
+			+ "{\"pos\":0,\"name\":\"10 Attack XP\",\"kind\":\"xp\",\"items\":[\"Attack\"],\"target\":10,\"status\":\"open\"}]}}");
+		assertTrue(w.wants(BingoService.XP, "Attack"));
+		assertFalse(w.completes(BingoService.XP, Collections.singletonMap("Attack", 500), false));
+		assertFalse(w.completes(BingoService.KC, Collections.singletonMap("Vorkath", 1), true));
 	}
 }

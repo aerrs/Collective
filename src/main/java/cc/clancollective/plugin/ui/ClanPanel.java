@@ -135,7 +135,7 @@ public class ClanPanel extends JPanel
 		}
 		if (!stats.isEmpty())
 		{
-			extra.add(Ui.label(String.join(" · ", stats), Ui.TEXT_DIM));
+			extra.add(Ui.label(String.join(", ", stats), Ui.TEXT_DIM));
 		}
 		stack(card(c, extra));
 	}
@@ -181,7 +181,7 @@ public class ClanPanel extends JPanel
 		{
 			details.add(c.getMembers() + " members");
 		}
-		text.add(Ui.label(String.join(" · ", details), Ui.TEXT_DIM));
+		text.add(Ui.label(String.join(", ", details), Ui.TEXT_DIM));
 		extra.forEach(text::add);
 		card.add(text, BorderLayout.CENTER);
 		return card;

@@ -51,6 +51,7 @@ public class BingoService
 	private long fetchedMs;
 	private long batchSentMs;
 	private boolean inFlight;
+	private boolean heldTold;
 	private volatile Runnable onChange = () -> { };
 
 	@Inject
@@ -74,6 +75,7 @@ public class BingoService
 				key = lookup;
 				watch = Watch.NONE;
 				nextAllowedMs = 0L;
+				heldTold = false;
 			}
 			if (inFlight || System.currentTimeMillis() < nextAllowedMs)
 			{
@@ -97,6 +99,7 @@ public class BingoService
 			key = null;
 			watch = Watch.NONE;
 			nextAllowedMs = 0L;
+			heldTold = false;
 			pendingXp.clear();
 		}
 		onChange.run();
@@ -192,9 +195,21 @@ public class BingoService
 			.post(body).build(), Claims.class, claims ->
 		{
 			final List<Claims.Tile> tiles = claims == null || claims.tiles == null ? Collections.emptyList() : claims.tiles;
+			final boolean tellHeld;
 			synchronized (lock)
 			{
 				watch.update(tiles);
+				if (claims != null)
+				{
+					watch.paired = !claims.held;
+				}
+				tellHeld = claims != null && claims.held && !heldTold;
+				heldTold |= tellHeld;
+			}
+			if (tellHeld)
+			{
+				onClaim.accept("Pair this account to count finds: press Pair plugin on your clan's bingo page and enter the code "
+					+ "in the Collective panel. Your finds are kept until then.");
 			}
 			if (!tiles.isEmpty())
 			{
@@ -212,6 +227,51 @@ public class BingoService
 					refreshIfOlderThan(-1);
 				}
 			}
+		});
+	}
+
+	public boolean paired()
+	{
+		synchronized (lock)
+		{
+			return watch.active ? watch.paired : watch.soon != null && watch.soon.paired;
+		}
+	}
+
+	public String soon()
+	{
+		synchronized (lock)
+		{
+			return !watch.active && watch.soon != null ? watch.soon.event : null;
+		}
+	}
+
+	public void pair(final String clan, final String rsn, final long accountHash, final String code, final Consumer<String> done)
+	{
+		if (clan == null || rsn == null || accountHash == -1)
+		{
+			done.accept("Log in and join your clan chat first.");
+			return;
+		}
+		final String json = gson.toJson(ImmutableMap.of("cc", clan, "rsn", rsn, "accountHash", scramble(accountHash), "code", code));
+		CollectiveApi.send(httpClient, gson, CollectiveApi.request(CollectiveApi.url("api/bingo/pair").build())
+			.post(RequestBody.create(MediaType.parse("application/json"), json)).build(), Paired.class, true, result ->
+		{
+			if (result != null && result.ok)
+			{
+				synchronized (lock)
+				{
+					watch.paired = true;
+					if (watch.soon != null)
+					{
+						watch.soon.paired = true;
+					}
+					heldTold = false;
+					nextAllowedMs = 0L;
+				}
+				onChange.run();
+			}
+			done.accept(Paired.message(result));
 		});
 	}
 
@@ -279,6 +339,8 @@ public class BingoService
 		List<String> pb;
 		List<String> clue;
 		boolean pet;
+		boolean paired;
+		Soon soon;
 		private transient Map<String, Set<String>> names = Collections.emptyMap();
 
 		Watch normalised()
@@ -303,6 +365,10 @@ public class BingoService
 
 		boolean completes(final String kind, final Map<String, Integer> matched, final boolean whenUnknown)
 		{
+			if (!paired)
+			{
+				return false;
+			}
 			boolean found = false;
 			for (final Map.Entry<String, Integer> e : matched.entrySet())
 			{
@@ -350,8 +416,35 @@ public class BingoService
 		}
 	}
 
+	static final class Soon
+	{
+		String event;
+		String starts;
+		boolean paired;
+	}
+
+	static final class Paired
+	{
+		boolean ok;
+		String error;
+
+		static String message(final Paired result)
+		{
+			if (result == null)
+			{
+				return "Couldn't reach Clan Collective. Try again soon.";
+			}
+			if (result.ok)
+			{
+				return "Paired. Your finds count now.";
+			}
+			return result.error == null || result.error.isEmpty() ? "That code didn't work." : result.error;
+		}
+	}
+
 	static final class Claims
 	{
+		boolean held;
 		List<Tile> tiles;
 
 		static final class Tile

@@ -83,15 +83,15 @@ public class CollectivePlugin extends Plugin
 	private int kcTick = Integer.MIN_VALUE / 2;
 	private int bestSeconds;
 	private int secondsTick = Integer.MIN_VALUE / 2;
-	private String lastClan;
-	private String lastRsn;
-	private long lastHash = -1;
+	private volatile String lastClan;
+	private volatile String lastRsn;
+	private volatile long lastHash = -1;
 
 	@Override
 	protected void startUp()
 	{
 		clanPanel = new ClanPanel(clanService);
-		panel = new BingoPanel(bingoService, itemManager, clanPanel, () -> bingoService.refreshIfOlderThan(60_000L));
+		panel = new BingoPanel(bingoService, itemManager, clanPanel, () -> bingoService.refreshIfOlderThan(60_000L), this::pair);
 		bingoService.onChange(this::redraw);
 		navButton = NavigationButton.builder().tooltip("Collective").priority(7).panel(panel)
 			.icon(ImageUtil.loadImageResource(BingoPanel.class, BingoPanel.ICON)).build();
@@ -287,7 +287,7 @@ public class CollectivePlugin extends Plugin
 			bingoService.submit(clan, rsn, hash, kind, matched, null, this::announce);
 			return;
 		}
-		capture.take(shot -> bingoService.submit(clan, rsn, hash, kind, matched, shot, this::announce));
+		capture.take(config.bingoHideChat(), shot -> bingoService.submit(clan, rsn, hash, kind, matched, shot, this::announce));
 	}
 
 	private void flushXp(final boolean force)
@@ -303,8 +303,21 @@ public class CollectivePlugin extends Plugin
 		final BingoPanel p = panel;
 		if (p != null)
 		{
-			p.show(bingoService.board(), config.bingo());
+			p.show(bingoService.board(), config.bingo(), bingoService.paired(), bingoService.soon());
 		}
+	}
+
+	private void pair(final String code)
+	{
+		bingoService.pair(lastClan, lastRsn, lastHash, code, message ->
+		{
+			announce(message);
+			final BingoPanel p = panel;
+			if (p != null)
+			{
+				p.pairResult(message);
+			}
+		});
 	}
 
 	private void showClan()

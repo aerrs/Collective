@@ -18,12 +18,15 @@ import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.ImageIcon;
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
@@ -47,19 +50,29 @@ public class BingoPanel extends PluginPanel
 	private final BingoService bingo;
 	private final ItemManager itemManager;
 	private final Runnable onOpen;
+	private final Consumer<String> onPair;
 	private final ClanPanel clans;
+	private final JTextField code = new JTextField();
+	private final JButton pairButton = new JButton("Pair");
+	private final JLabel pairNote = Ui.html("", Ui.TEXT_DIM);
 	private final Map<String, Integer> ids = new HashMap<>();
 	private final JPanel body = Ui.column(Ui.BG, Ui.pad(Ui.PAD, Ui.PAD));
 	private BingoBoard shown;
 	private boolean enabled;
+	private boolean paired;
+	private String soon;
 	private int drawnWidth;
 
-	public BingoPanel(final BingoService bingo, final ItemManager itemManager, final ClanPanel clans, final Runnable onOpen)
+	public BingoPanel(final BingoService bingo, final ItemManager itemManager, final ClanPanel clans, final Runnable onOpen,
+		final Consumer<String> onPair)
 	{
 		this.bingo = bingo;
 		this.itemManager = itemManager;
 		this.clans = clans;
 		this.onOpen = onOpen;
+		this.onPair = onPair;
+		pairButton.addActionListener(e -> sendCode());
+		code.addActionListener(e -> sendCode());
 		setBackground(Ui.BG);
 		setBorder(new EmptyBorder(0, 0, 0, 0));
 		setLayout(new BorderLayout());
@@ -94,7 +107,7 @@ public class BingoPanel extends PluginPanel
 			{
 				if (width() != drawnWidth)
 				{
-					render(shown, enabled);
+					render(shown, enabled, paired, soon);
 				}
 			}
 		});
@@ -106,9 +119,67 @@ public class BingoPanel extends PluginPanel
 		onOpen.run();
 	}
 
-	public void show(final BingoBoard board, final boolean enabled)
+	public void show(final BingoBoard board, final boolean enabled, final boolean paired, final String soon)
 	{
-		SwingUtilities.invokeLater(() -> render(board, enabled));
+		SwingUtilities.invokeLater(() -> render(board, enabled, paired, soon));
+	}
+
+	public void pairResult(final String message)
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			pairButton.setEnabled(true);
+			note(message);
+		});
+	}
+
+	private void note(final String message)
+	{
+		pairNote.setText(html(message, drawnWidth - 2 * Ui.PAD));
+		render(shown, enabled, paired, soon);
+	}
+
+	private void sendCode()
+	{
+		final String text = code.getText().trim();
+		if (text.isEmpty() || !pairButton.isEnabled())
+		{
+			return;
+		}
+		pairButton.setEnabled(false);
+		note("Pairing...");
+		onPair.accept(text);
+	}
+
+	private static String html(final String text, final int width)
+	{
+		final String safe = Ui.escape(text);
+		return safe.isEmpty() ? "" : "<html><body style='width:" + Math.max(100, width * 7 / 10) + "px'>" + safe + "</body></html>";
+	}
+
+	private static JLabel wrapped(final String text, final int width)
+	{
+		return Ui.html(html(text, width), Ui.TEXT_DIM);
+	}
+
+	private JPanel pairBox(final String intro)
+	{
+		final JPanel box = Ui.column(Ui.SURFACE, Ui.pad(Ui.PAD, Ui.PAD));
+		final JLabel title = Ui.label("PAIR THIS ACCOUNT", GOLD);
+		title.setFont(FontManager.getRunescapeBoldFont());
+		final JPanel row = new JPanel(new BorderLayout(Ui.GAP, 0));
+		row.setBackground(Ui.SURFACE);
+		row.add(code, BorderLayout.CENTER);
+		row.add(pairButton, BorderLayout.EAST);
+		for (final JComponent part : new JComponent[]{title, Ui.label(intro, Ui.TEXT_DIM),
+			Ui.label("Press Pair plugin on your clan's", Ui.TEXT_DIM), Ui.label("bingo page and enter the code.", Ui.TEXT_DIM),
+			row, pairNote})
+		{
+			part.setAlignmentX(Component.LEFT_ALIGNMENT);
+			box.add(part);
+			box.add(Box.createVerticalStrut(Ui.GAP));
+		}
+		return box;
 	}
 
 	public void clan(final String clan, final boolean listings)
@@ -125,18 +196,40 @@ public class BingoPanel extends PluginPanel
 		return body.getWidth() > 0 ? body.getWidth() - 2 * Ui.PAD : WIDTH;
 	}
 
-	private void render(final BingoBoard board, final boolean enabled)
+	private void render(final BingoBoard board, final boolean enabled, final boolean paired, final String soon)
 	{
+		if (paired && !this.paired)
+		{
+			code.setText("");
+			pairNote.setText("");
+		}
 		shown = board;
 		this.enabled = enabled;
+		this.paired = paired;
+		this.soon = soon;
 		drawnWidth = width();
 		body.removeAll();
 		if (board == null || board.getSize() < 1)
 		{
-			body.add(Ui.label(enabled ? "No live bingo for you right now." : "Clan bingo is turned off.", Ui.TEXT_DIM));
+			if (enabled && soon != null && !paired)
+			{
+				stack(pairBox("Signed up? Pair before it starts."));
+			}
+			else if (enabled && soon != null)
+			{
+				stack(wrapped("Paired for " + soon + ". Your board shows here when it starts.", drawnWidth));
+			}
+			else
+			{
+				body.add(Ui.label(enabled ? "No live bingo for you right now." : "Clan bingo is turned off.", Ui.TEXT_DIM));
+			}
 		}
 		else
 		{
+			if (!paired)
+			{
+				stack(pairBox("Finds won't count until you pair."));
+			}
 			final Color team = colour(board.getColor());
 			final JLabel name = Ui.label((board.getTeam() == null ? "" : board.getTeam()).toUpperCase(Locale.ROOT), team);
 			name.setFont(FontManager.getRunescapeBoldFont());
@@ -212,7 +305,7 @@ public class BingoPanel extends PluginPanel
 		text.add(Ui.label(unlock.getTile(), Ui.TEXT));
 		final String by = String.join(", ", unlock.getBy());
 		final String when = ago(unlock.getAt(), Instant.now());
-		text.add(Ui.label((by.isEmpty() ? "" : by + (when.isEmpty() ? "" : "  ·  ")) + when, Ui.TEXT_DIM));
+		text.add(Ui.label((by.isEmpty() ? "" : by + (when.isEmpty() ? "" : ", ")) + when, Ui.TEXT_DIM));
 		row.add(text, BorderLayout.CENTER);
 		return row;
 	}

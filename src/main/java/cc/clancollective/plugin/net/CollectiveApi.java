@@ -94,7 +94,7 @@ public final class CollectiveApi
 	}
 
 	public static <T> void send(final OkHttpClient client, final Gson gson, final Request request, final Class<T> type,
-		final boolean readNotFound, final Consumer<T> done)
+		final boolean readErrors, final Consumer<T> done)
 	{
 		client.newCall(request).enqueue(new Callback()
 		{
@@ -111,7 +111,7 @@ public final class CollectiveApi
 				T body = null;
 				try (Response r = response)
 				{
-					if ((r.isSuccessful() || readNotFound && r.code() == 404) && r.body() != null)
+					if ((r.isSuccessful() || readErrors && (r.code() == 400 || r.code() == 404)) && r.body() != null)
 					{
 						body = gson.fromJson(r.body().charStream(), type);
 					}

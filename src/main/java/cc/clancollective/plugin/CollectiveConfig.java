@@ -29,7 +29,7 @@ public interface CollectiveConfig extends Config
 		keyName = "bingoScreenshots",
 		name = "Bingo screenshots",
 		description = "Attach a screenshot of your game when something ticks a bingo tile, so captains can check it. "
-			+ "Kill counts and XP only on the kill or gain that finishes the tile. Chat is hidden.",
+			+ "Kill counts and XP only on the kill or gain that finishes the tile.",
 		warning = WARNING,
 		position = 1
 	)
@@ -39,12 +39,23 @@ public interface CollectiveConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "bingoHideChat",
+		name = "Hide chat in screenshots",
+		description = "Black out the chatbox and split private messages in bingo screenshots.",
+		position = 2
+	)
+	default boolean bingoHideChat()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = CLANS,
 		name = "Clan listings",
 		description = "Show your clan's Clan Collective (clancollective.cc) listing in the side panel, "
 			+ "or clans to browse when you are not in one. Sends your clan name.",
 		warning = WARNING,
-		position = 2
+		position = 3
 	)
 	default boolean clans()
 	{
