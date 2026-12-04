@@ -41,7 +41,7 @@ public interface CollectiveConfig extends Config
 	@ConfigItem(
 		keyName = "bingoHideChat",
 		name = "Hide chat in screenshots",
-		description = "Black out the chatbox and split private messages in bingo screenshots.",
+		description = "Hide the chatbox and split private messages in bingo screenshots.",
 		position = 2
 	)
 	default boolean bingoHideChat()
