@@ -171,7 +171,7 @@ public class CollectivePlugin extends Plugin
 		{
 			if (bingoService.addXp(event.getSkill().getName(), event.getXp() - before))
 			{
-				send(BingoService.XP, bingoService.takeXp(true), config.bingoScreenshots());
+				send(BingoService.XP, null, bingoService.takeXp(true), config.bingoScreenshots());
 			}
 			if (event.getLevel() > levelBefore)
 			{
@@ -267,17 +267,22 @@ public class CollectivePlugin extends Plugin
 			{
 				items.merge(itemManager.getItemComposition(stack.getId()).getName(), stack.getQuantity(), Integer::sum);
 			}
-			submit(BingoService.DROP, items);
+			submit(BingoService.DROP, event.getName(), items);
 		}
 	}
 
 	private void submit(final String kind, final Map<String, Integer> items)
 	{
-		final Map<String, Integer> matched = bingoService.matching(kind, items);
-		send(kind, matched, config.bingoScreenshots() && (!BingoService.KC.equals(kind) || bingoService.completes(kind, matched)));
+		submit(kind, null, items);
 	}
 
-	private void send(final String kind, final Map<String, Integer> matched, final boolean screenshot)
+	private void submit(final String kind, final String source, final Map<String, Integer> items)
+	{
+		final Map<String, Integer> matched = bingoService.matching(kind, items);
+		send(kind, source, matched, config.bingoScreenshots() && (!BingoService.KC.equals(kind) || bingoService.completes(kind, matched)));
+	}
+
+	private void send(final String kind, final String source, final Map<String, Integer> matched, final boolean screenshot)
 	{
 		final String clan = clanName();
 		final String rsn = localRsn();
@@ -288,17 +293,17 @@ public class CollectivePlugin extends Plugin
 		}
 		if (!screenshot)
 		{
-			bingoService.submit(clan, rsn, hash, kind, matched, null, this::announce);
+			bingoService.submit(clan, rsn, hash, kind, source, matched, null, this::announce);
 			return;
 		}
-		capture.take(config.bingoHideChat(), shot -> bingoService.submit(clan, rsn, hash, kind, matched, shot, this::announce));
+		capture.take(config.bingoHideChat(), shot -> bingoService.submit(clan, rsn, hash, kind, source, matched, shot, this::announce));
 	}
 
 	private void flushXp(final boolean force)
 	{
 		if (lastRsn != null && lastHash != -1)
 		{
-			bingoService.submit(lastClan, lastRsn, lastHash, BingoService.XP, bingoService.takeXp(force), null, this::announce);
+			bingoService.submit(lastClan, lastRsn, lastHash, BingoService.XP, null, bingoService.takeXp(force), null, this::announce);
 		}
 	}
 

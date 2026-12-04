@@ -181,7 +181,7 @@ public class BingoService
 		return out;
 	}
 
-	public void submit(final String clan, final String rsn, final long accountHash, final String kind,
+	public void submit(final String clan, final String rsn, final long accountHash, final String kind, final String source,
 		final Map<String, Integer> matched, final byte[] screenshot, final Consumer<String> onClaim)
 	{
 		if (rsn == null || accountHash == -1 || matched.isEmpty())
@@ -196,6 +196,10 @@ public class BingoService
 		payload.put("rsn", rsn);
 		payload.put("accountHash", scramble(accountHash));
 		payload.put("kind", kind);
+		if (source != null && !source.isEmpty())
+		{
+			payload.put("source", source);
+		}
 		payload.put("items", matched.entrySet().stream().filter(e -> !e.getKey().isEmpty())
 			.map(e -> ImmutableMap.of("name", e.getKey(), "qty", e.getValue())).collect(Collectors.toList()));
 		final String json = gson.toJson(payload);
